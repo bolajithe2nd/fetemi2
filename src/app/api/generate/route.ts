@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
+import { requireApprovedSession } from "@/lib/rbac";
 
 const LOG = "[api/generate]";
 
 export async function POST(request: Request) {
+  const gate = await requireApprovedSession();
+  if (gate.error) return gate.error;
+
   try {
     let body: unknown;
     try {
@@ -15,10 +19,10 @@ export async function POST(request: Request) {
     const { type, content } = body as { type: string; content: string };
 
     if (!type || !content) {
-      console.warn(`${LOG} missing fields`, {
-        hasType: !!type,
-        hasContent: !!content,
-      });
+      // console.warn(`${LOG} missing fields`, {
+      //   hasType: !!type,
+      //   hasContent: !!content,
+      // });
       return NextResponse.json(
         { error: "Missing required fields: type and content" },
         { status: 400 },
@@ -32,9 +36,7 @@ export async function POST(request: Request) {
     });
 
     const n8nResponse = await fetch(
-      "https://cohort2pod1.app.n8n.cloud/webhook/9b99eebc-3a8c-4b9f-a5ef-3c00e63a1794",
-      // "https://cohort2pod2.app.n8n.cloud/webhook/9b99eebc-3a8c-4b9f-a5ef-3c00e63a1794",
-      // "https://cohort2pod2.app.n8n.cloud/webhook-test/9b99eebc-3a8c-4b9f-a5ef-3c00e63a1794",
+      "https://cohort2pod2.app.n8n.cloud/webhook/9b99eebc-3a8c-4b9f-a5ef-3c00e63a1794",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -45,12 +47,12 @@ export async function POST(request: Request) {
 
     const responseText = await n8nResponse.text();
 
-    console.info(`${LOG} n8n response`, {
-      status: n8nResponse.status,
-      ok: n8nResponse.ok,
-      bodyPreview: responseText.slice(0, 500),
-      bodyLength: responseText.length,
-    });
+    // console.info(`${LOG} n8n response`, {
+    //   status: n8nResponse.status,
+    //   ok: n8nResponse.ok,
+    //   bodyPreview: responseText.slice(0, 500),
+    //   bodyLength: responseText.length,
+    // });
 
     if (!n8nResponse.ok) {
       console.error(`${LOG} n8n HTTP error`, {
@@ -75,10 +77,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(data);
   } catch (err) {
-    console.error(
-      `${LOG} failed`,
-      err instanceof Error ? err.message : err,
-    );
+    console.error(`${LOG} failed`, err instanceof Error ? err.message : err);
     if (err instanceof Error && err.stack) {
       console.error(`${LOG} stack`, err.stack);
     }

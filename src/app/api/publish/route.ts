@@ -1,9 +1,23 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { canPublishDraft, requireApprovedSession } from "@/lib/rbac";
 
 export async function POST(request: Request) {
+  const gate = await requireApprovedSession();
+  if (gate.error) return gate.error;
+  const session = gate.session;
+
   try {
     const body = await request.json();
-    const { channel, action, scheduled_at, linkedin, email } = body as {
+    const {
+      draftId,
+      channel,
+      action,
+      scheduled_at,
+      linkedin,
+      email,
+    } = body as {
+      draftId?: string;
       channel: string;
       action: string;
       scheduled_at?: string;
@@ -12,8 +26,29 @@ export async function POST(request: Request) {
         subject: string;
         preview_text: string;
         body: string;
+        recipients?: string[];
       };
     };
+
+    if (!draftId || typeof draftId !== "string") {
+      return NextResponse.json(
+        { error: "draftId is required for publish." },
+        { status: 400 },
+      );
+    }
+
+    const draft = await prisma.contentDraft.findUnique({
+      where: { id: draftId },
+    });
+    if (!draft) {
+      return NextResponse.json({ error: "Draft not found" }, { status: 404 });
+    }
+    if (!canPublishDraft(session, draft)) {
+      return NextResponse.json(
+        { error: "Publish not allowed for this draft." },
+        { status: 403 },
+      );
+    }
 
     if (!channel || !action) {
       return NextResponse.json(
@@ -57,10 +92,25 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
+      if (
+        !Array.isArray(email.recipients) ||
+        email.recipients.length === 0 ||
+        !email.recipients.every(
+          (r) => typeof r === "string" && r.trim().length > 0,
+        )
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "email.recipients must be a non-empty array of email strings",
+          },
+          { status: 400 },
+        );
+      }
     }
 
     const n8nResponse = await fetch(
-      "https://cohort2pod1.app.n8n.cloud/webhook/8d7ab415-360c-4908-b96a-ec98cd9ebb08",
+      "https://cohort2pod2.app.n8n.cloud/webhook/8d7ab415-360c-4908-b96a-ec98cd9ebb08",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },

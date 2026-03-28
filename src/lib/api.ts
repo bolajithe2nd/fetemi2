@@ -23,6 +23,8 @@ export type SelectDraftRequest = {
 };
 
 export type PublishRequest = {
+  /** Persisted content draft; publish allowed only when status is APPROVED. */
+  draftId: string;
   channel: "linkedin" | "email";
   action: "now" | "schedule";
   scheduled_at?: string; // ISO datetime
@@ -41,6 +43,40 @@ export type GenerateResponse = {
 };
 
 export type ResumeResponse = AdaptedContent;
+
+function normalizeResumeResponse(raw: unknown): AdaptedContent {
+  if (!raw || typeof raw !== "object") {
+    throw new Error("Adaptation response was not a valid object.");
+  }
+  const data = raw as Record<string, unknown>;
+  const li = data.linkedin as Record<string, unknown> | undefined;
+  const em = data.email as Record<string, unknown> | undefined;
+  if (!li || !em) {
+    throw new Error("Adaptation response is missing linkedin or email.");
+  }
+  const hashtags = Array.isArray(li.hashtags)
+    ? li.hashtags.filter((x): x is string => typeof x === "string")
+    : [];
+  const recipients = Array.isArray(em.recipients)
+    ? em.recipients
+        .filter((x): x is string => typeof x === "string")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+  return {
+    linkedin: {
+      body: typeof li.body === "string" ? li.body : "",
+      hashtags,
+    },
+    email: {
+      subject: typeof em.subject === "string" ? em.subject : "",
+      preview_text:
+        typeof em.preview_text === "string" ? em.preview_text : "",
+      body: typeof em.body === "string" ? em.body : "",
+      recipients,
+    },
+  };
+}
 
 export type PublishResponse = {
   success: boolean;
@@ -71,15 +107,43 @@ function sanitizeExpressionString(value: unknown): string | null {
   return value.startsWith("=") ? value.slice(1) : value;
 }
 
-function isDraftShape(value: unknown): value is Omit<Draft, "id"> & { id?: string } {
+function isDraftShape(value: unknown): value is Omit<
+  Draft,
+  "id" | "body" | "slug" | "focus_keyword" | "secondary_keywords" | "h2_headings"
+> & {
+  id?: string;
+  body?: string;
+  slug?: string;
+  focus_keyword?: string;
+  secondary_keywords?: unknown;
+  h2_headings?: unknown;
+} {
   if (!value || typeof value !== "object") return false;
   const maybe = value as Record<string, unknown>;
   return (
     typeof maybe.angle === "string" &&
     typeof maybe.title === "string" &&
     typeof maybe.excerpt === "string" &&
-    typeof maybe.seo_meta === "string"
+    typeof maybe.seo_meta === "string" &&
+    (maybe.body === undefined || typeof maybe.body === "string") &&
+    (maybe.slug === undefined || typeof maybe.slug === "string") &&
+    (maybe.focus_keyword === undefined || typeof maybe.focus_keyword === "string")
   );
+}
+
+function normalizeStringList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out = value
+    .filter((x): x is string => typeof x === "string")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return out.length > 0 ? out : undefined;
+}
+
+function optionalTrimmedString(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const t = value.trim();
+  return t.length > 0 ? t : undefined;
 }
 
 function normalizeDrafts(rawDrafts: unknown): Draft[] {
@@ -105,16 +169,31 @@ function normalizeDrafts(rawDrafts: unknown): Draft[] {
   const drafts = parsedDrafts
     .filter(isDraftShape)
     .slice(0, 3)
-    .map((draft, index) => ({
-      id:
-        draft.id === "A" || draft.id === "B" || draft.id === "C"
-          ? draft.id
-          : ids[index] ?? "A",
-      angle: draft.angle,
-      title: draft.title,
-      excerpt: draft.excerpt,
-      seo_meta: draft.seo_meta,
-    }));
+    .map((draft, index) => {
+      const body =
+        typeof draft.body === "string" && draft.body.trim().length > 0
+          ? draft.body.trim()
+          : undefined;
+      const slug = optionalTrimmedString(draft.slug);
+      const focus_keyword = optionalTrimmedString(draft.focus_keyword);
+      const secondary_keywords = normalizeStringList(draft.secondary_keywords);
+      const h2_headings = normalizeStringList(draft.h2_headings);
+      return {
+        id:
+          draft.id === "A" || draft.id === "B" || draft.id === "C"
+            ? draft.id
+            : ids[index] ?? "A",
+        angle: draft.angle,
+        title: draft.title,
+        excerpt: draft.excerpt,
+        ...(body !== undefined ? { body } : {}),
+        seo_meta: draft.seo_meta,
+        ...(slug !== undefined ? { slug } : {}),
+        ...(focus_keyword !== undefined ? { focus_keyword } : {}),
+        ...(secondary_keywords !== undefined ? { secondary_keywords } : {}),
+        ...(h2_headings !== undefined ? { h2_headings } : {}),
+      };
+    });
 
   if (drafts.length === 0) {
     throw new Error("Generate response does not include any usable drafts.");
@@ -162,7 +241,7 @@ export function selectDraft(
   resumeUrl: string,
   body: SelectDraftRequest
 ): Promise<ResumeResponse> {
-  return request<ResumeResponse>(resumeUrl, body);
+  return request<unknown>(resumeUrl, body).then(normalizeResumeResponse);
 }
 
 export function publishContent(

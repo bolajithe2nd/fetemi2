@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
+import { requireApprovedSession } from "@/lib/rbac";
 
 export async function POST(request: Request) {
+  const gate = await requireApprovedSession();
+  if (gate.error) return gate.error;
+
   try {
     const body = await request.json();
     const { selected_draft_id, selected_draft, n8n_resume_url } = body as {

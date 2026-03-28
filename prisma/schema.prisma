@@ -1,0 +1,52 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  CREATOR
+}
+
+enum ContentStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id                   String    @id @default(cuid())
+  email                String    @unique
+  passwordHash         String
+  role                 UserRole  @default(CREATOR)
+  approved             Boolean   @default(false)
+  mustChangePassword   Boolean   @default(false)
+  savedRecipientEmails String[]  @default([])
+  createdAt            DateTime  @default(now())
+
+  createdDrafts  ContentDraft[] @relation("DraftCreator")
+  reviewedDrafts ContentDraft[] @relation("DraftReviewer")
+}
+
+model ContentDraft {
+  id               String         @id @default(cuid())
+  title            String?
+  status           ContentStatus  @default(DRAFT)
+  payload          Json
+  createdById      String
+  createdBy        User           @relation("DraftCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  reviewedById     String?
+  reviewedBy       User?          @relation("DraftReviewer", fields: [reviewedById], references: [id])
+  reviewedAt       DateTime?
+  rejectionReason  String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+}

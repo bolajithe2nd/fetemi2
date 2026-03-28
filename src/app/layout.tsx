@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
+import { AuthSessionProvider } from "@/components/auth-session-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProviders } from "./theme-providers";
 import "./globals.css";
 
@@ -33,8 +35,12 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col">
         <ThemeProviders>
-          {children}
-          <Toaster richColors position="bottom-right" />
+          <TooltipProvider>
+            <AuthSessionProvider>
+              {children}
+              <Toaster richColors position="bottom-right" />
+            </AuthSessionProvider>
+          </TooltipProvider>
         </ThemeProviders>
       </body>
     </html>

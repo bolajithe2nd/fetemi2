@@ -8,7 +8,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "sonner";
 import { AlertCircle, Sparkles, Link, Lightbulb } from "lucide-react";
+import {
+  containsHttpUrl,
+  isStandaloneUrl,
+  isValidReferenceUrl,
+} from "@/lib/content-input-validation";
+import { saveDraftToServer } from "@/lib/draft-sync";
 
 export function InputStep() {
   const [mode, setMode] = useState<"idea" | "url">("idea");
@@ -17,7 +24,9 @@ export function InputStep() {
   const { error, setError, setGenerateResult } = useWizardStore();
 
   const handleSubmit = async () => {
-    if (!content.trim()) {
+    const trimmed = content.trim();
+
+    if (!trimmed) {
       setError(
         mode === "idea"
           ? "Please enter your content idea."
@@ -26,21 +35,51 @@ export function InputStep() {
       return;
     }
 
+    if (mode === "idea") {
+      if (containsHttpUrl(trimmed)) {
+        setError(
+          "Don’t include links in your idea. Use the URL tab to paste a reference article.",
+        );
+        return;
+      }
+      if (isStandaloneUrl(trimmed)) {
+        setError(
+          "That looks like a URL. Switch to the URL tab to use a link, or describe your idea in words.",
+        );
+        return;
+      }
+    }
+
+    if (mode === "url" && !isValidReferenceUrl(trimmed)) {
+      setError(
+        "Enter a valid web address (e.g. https://example.com/article or example.com).",
+      );
+      return;
+    }
+
     setLoading(true);
     setError(null);
+
+    const toastId = toast.loading("Generating your drafts…");
 
     try {
       const data = await generateDrafts({
         type: mode,
-        content: content.trim(),
+        content: trimmed,
       });
       setGenerateResult(data);
+      const saved = await saveDraftToServer();
+      toast.success("Drafts are ready — pick one to continue.", { id: toastId });
+      if (!saved) {
+        toast.warning("Could not sync draft — use Save in the header.");
+      }
     } catch (err) {
-      setError(
+      const msg =
         err instanceof Error
           ? err.message
-          : "Something went wrong. Please try again.",
-      );
+          : "Something went wrong. Please try again.";
+      setError(msg);
+      toast.error(msg, { id: toastId });
     } finally {
       setLoading(false);
     }
@@ -102,6 +141,7 @@ export function InputStep() {
             />
             <p className="text-xs text-muted-foreground">
               Be as detailed as you like — more context means better drafts.
+              Don&apos;t paste links here; use the URL tab for a reference article.
             </p>
           </div>
         </TabsContent>
@@ -124,7 +164,8 @@ export function InputStep() {
               disabled={loading}
             />
             <p className="text-xs text-muted-foreground">
-              Paste a URL and we&apos;ll use it as inspiration for your drafts.
+              Paste only a web address (https://… or a domain). Ideas belong in the
+              Idea tab.
             </p>
           </div>
         </TabsContent>
