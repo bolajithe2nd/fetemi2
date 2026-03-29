@@ -6,10 +6,26 @@ import { Suspense, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
+function safeCallbackUrl(raw: string | null): string {
+  if (!raw) return "/dashboard";
+  try {
+    let path = raw;
+    if (raw.startsWith("http://") || raw.startsWith("https://")) {
+      const u = new URL(raw);
+      path = `${u.pathname}${u.search}${u.hash}`;
+    }
+    if (path === "/" || path.startsWith("/login")) return "/dashboard";
+    if (!path.startsWith("/") || path.startsWith("//")) return "/dashboard";
+    return path;
+  } catch {
+    return "/dashboard";
+  }
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") ?? "/";
+  const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"));
   const authError = searchParams.get("error");
 
   const [email, setEmail] = useState("");
@@ -28,19 +44,18 @@ function LoginForm() {
       email: email.trim().toLowerCase(),
       password,
       redirect: false,
+      callbackUrl,
     });
 
     setLoading(false);
 
-    if (result?.error) {
+    if (!result?.ok || result.error) {
       setMessage("Invalid email or password, or your account is not set up.");
       return;
     }
 
-    if (result?.ok) {
-      router.push(callbackUrl);
-      router.refresh();
-    }
+    router.push(callbackUrl);
+    router.refresh();
   }
 
   return (

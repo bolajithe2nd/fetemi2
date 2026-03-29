@@ -24,22 +24,27 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           typeof passwordRaw === "string" ? passwordRaw : "";
         if (!email || !password) return null;
 
-        const { prisma } = await import("@/lib/prisma");
-        const user = await prisma.user.findUnique({ where: { email } });
-        if (!user || !user.passwordHash) return null;
+        try {
+          const { prisma } = await import("@/lib/prisma");
+          const user = await prisma.user.findUnique({ where: { email } });
+          if (!user || !user.passwordHash) return null;
 
-        const ok = await bcrypt.compare(password, user.passwordHash);
-        if (!ok) return null;
-        if (!user.approved) return null;
+          const ok = await bcrypt.compare(password, user.passwordHash);
+          if (!ok) return null;
+          if (!user.approved) return null;
 
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.email,
-          approved: user.approved,
-          role: user.role as UserRole,
-          mustChangePassword: user.mustChangePassword,
-        };
+          return {
+            id: user.id,
+            email: user.email,
+            name: user.email,
+            approved: user.approved,
+            role: user.role as UserRole,
+            mustChangePassword: user.mustChangePassword,
+          };
+        } catch (err) {
+          console.error("[auth] credentials authorize failed:", err);
+          return null;
+        }
       },
     }),
   ],
