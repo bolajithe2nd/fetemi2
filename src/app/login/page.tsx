@@ -6,6 +6,19 @@ import { Suspense, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
+const DEMO_ACCOUNTS = [
+  {
+    label: "Admin",
+    email: "admin@fetemi.com",
+    password: "Password123",
+  },
+  {
+    label: "Creator",
+    email: "bellobolajithe2nd@gmail.com",
+    password: "YZ_IPGRKt-CJnuvRhQMY8w",
+  },
+] as const;
+
 function safeCallbackUrl(raw: string | null): string {
   if (!raw) return "/dashboard";
   try {
@@ -34,6 +47,11 @@ function LoginForm() {
   const [message, setMessage] = useState<string | null>(
     authError ? "Sign in failed. Check your email and password." : null,
   );
+  const fillDemoAccount = (account: (typeof DEMO_ACCOUNTS)[number]) => {
+    setEmail(account.email);
+    setPassword(account.password);
+    setMessage(null);
+  };
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -110,6 +128,33 @@ function LoginForm() {
           {loading ? "Signing in…" : "Sign in"}
         </Button>
       </form>
+
+      <div className="mt-6 rounded-lg border bg-muted/30 p-3">
+        <p className="text-xs font-medium text-foreground">Demo accounts</p>
+        <div className="mt-2 space-y-2">
+          {DEMO_ACCOUNTS.map((account) => (
+            <div
+              key={account.email}
+              className="rounded-md border bg-background p-2 text-xs"
+            >
+              <p>
+                <span className="font-medium">{account.label}</span>:{" "}
+                {account.email}
+              </p>
+              <p>Password: {account.password}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2 h-7 text-xs"
+                onClick={() => fillDemoAccount(account)}
+              >
+                Use this account
+              </Button>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
