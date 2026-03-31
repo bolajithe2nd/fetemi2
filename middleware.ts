@@ -14,7 +14,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const secret = process.env.AUTH_SECRET;
+  const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
   if (!secret) {
     console.error("[middleware] AUTH_SECRET is not set");
     return NextResponse.json(
@@ -26,6 +26,7 @@ export async function middleware(request: NextRequest) {
   const token = await getToken({
     req: request,
     secret,
+    secureCookie: process.env.VERCEL_ENV === "production",
   });
 
   const isLoggedIn = Boolean(token);
