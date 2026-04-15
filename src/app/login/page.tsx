@@ -12,11 +12,11 @@ const DEMO_ACCOUNTS = [
     email: "admin@fetemi.com",
     password: "Password123",
   },
-  {
-    label: "Creator",
-    email: "bellobolajithe2nd@gmail.com",
-    password: "YZ_IPGRKt-CJnuvRhQMY8w",
-  },
+  // {
+  //   label: "Creator",
+  //   email: "bellobolajithe2nd@gmail.com",
+  //   password: "YZ_IPGRKt-CJnuvRhQMY8w",
+  // },
 ] as const;
 
 function safeCallbackUrl(raw: string | null): string {
